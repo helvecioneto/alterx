@@ -85,7 +85,7 @@ h1 { font: 400 clamp(40px, 6vw, 88px)/1 var(--cartaz); color: var(--sol); text-w
 .partes ~ p { margin-top: 12px; }
 .aviso { padding-left: 12px; border-left: 4px solid var(--brasa); color: #ffd3bd; }
 .letra { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.letraTopo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.letraTopo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .letraTopo button { min-height: 28px; padding: 0 12px; font-size: 13px; }
 .letraTopo .fila { flex-wrap: nowrap; }
 .recado { color: var(--sol); }
@@ -93,11 +93,14 @@ h1 { font: 400 clamp(40px, 6vw, 88px)/1 var(--cartaz); color: var(--sol); text-w
 .quadro { position: relative; height: calc(100dvh - var(--topo) - 120px); min-height: 420px; border-radius: 8px; overflow: hidden; background: #1c1c1c; }
 .quadro p { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--fraca); }
 .quadro iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.quadro.filme { height: auto; min-height: 0; aspect-ratio: 16 / 9; }
+.credito { color: var(--fraca); font-size: 15px; }
+.credito a { color: var(--sol); text-underline-offset: 3px; }
 .proxima { align-self: end; display: inline-flex; align-items: center; min-height: 44px; color: var(--sol); font-weight: 700; text-underline-offset: 3px; }
 .palco { overflow: hidden; }
 .cheio .letra { position: fixed; inset: 0; z-index: 4; padding: 8px; gap: 8px; background: #140d0a; }
-.cheio .quadro { flex: 1; height: auto; min-height: 0; }
-.cheio .proxima { display: none; }
+.cheio .quadro { flex: 1; height: auto; min-height: 0; aspect-ratio: auto; }
+.cheio .proxima, .cheio .credito { display: none; }
 .cifra { font: 19px/1.35 ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace; }
 .cifra b { color: var(--sol); }
 .par { display: flex; flex-wrap: wrap; margin-bottom: 6px; }

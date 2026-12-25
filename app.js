@@ -145,23 +145,36 @@
     // A cifra é a própria página do Cifra Club, aberta ao vivo. Nada dela é copiado para este site.
     const quadro = c.quadro = el('div', { className: 'quadro' });
     c.cheia = cheia;
+    c.modo = 'cifra';
     c.montar = () => {
+      const video = c.modo === 'video';
       if (quadro.hidden || quadro.querySelector('iframe')) return;
-      if (!navigator.onLine) { quadro.replaceChildren(el('p', { textContent: 'Sem internet. A cifra volta sozinha quando houver sinal.' })); return; }
-      quadro.replaceChildren(el('p', { textContent: 'Abrindo a cifra. Se demorar, toque em Cifra Club, logo acima.' }), el('iframe', { src: urlCifra, title: 'Cifra de ' + m.t + ' no Cifra Club', allow: 'autoplay; fullscreen; encrypted-media' }));
+      if (!navigator.onLine) { quadro.replaceChildren(el('p', { textContent: 'Sem internet. Volta sozinho quando houver sinal.' })); return; }
+      quadro.replaceChildren(
+        el('p', { textContent: video ? 'Abrindo o vídeo. Se demorar, toque no nome do canal, logo abaixo.' : 'Abrindo a cifra. Se demorar, toque em Cifra Club, logo acima.' }),
+        video ? el('iframe', { src: 'https://www.youtube-nocookie.com/embed/' + m.v[0] + '?rel=0&playsinline=1', title: 'Vídeo de guitarra de ' + m.t, allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture', referrerPolicy: 'strict-origin-when-cross-origin' })
+          : el('iframe', { src: urlCifra, title: 'Cifra de ' + m.t + ' no Cifra Club', allow: 'autoplay; fullscreen; encrypted-media' }));
     };
+    const TIPO = { tab: 'Música inteira com tablatura', aula: 'Aula por partes, com tablatura', sem: 'Música inteira, sem tablatura na tela' };
+    const verCifra = botao('Cifra', () => trocar('cifra')), verVideo = botao(m.v?.[1] === 'sem' ? 'Vídeo' : 'Vídeo com tab', () => trocar('video'));
+    verVideo.hidden = !m.v;
+    const credito = el('p', { className: 'credito' }, ...(m.v ? [TIPO[m.v[1]] + '. Canal: ', link(m.v[2], 'https://www.youtube.com/watch?v=' + m.v[0])] : []));
+    function trocar(modo) { if (modo !== c.modo) c.desmontar(); c.modo = modo; pintarLetra(); c.montar(); }
     c.desmontar = () => quadro.replaceChildren();
     const campo = el('textarea', { rows: 16, spellcheck: false, id: 'campo' + i });
     const form = el('form', { hidden: true, onsubmit: e => { e.preventDefault(); salvar(campo.value); } }, el('label', { htmlFor: campo.id, textContent: 'Letra com cifra' }), campo,
       el('div', { className: 'fila' }, el('button', { type: 'submit', className: 'forte', textContent: 'Salvar' }), botao('Cancelar', pintarLetra)));
     function pintarLetra() {
       const v = letras[k] || '';
-      form.hidden = true; editar.hidden = texto.hidden = !v; porTexto.hidden = cheia.hidden = quadro.hidden = !!v;
-      if (v) c.desmontar(); else if (c.perto) c.montar(); recado.textContent = '';
+      const video = c.modo === 'video', colado = !!v && !video;
+      form.hidden = true; editar.hidden = texto.hidden = !colado; porTexto.hidden = !!v || video; cheia.hidden = quadro.hidden = colado;
+      credito.hidden = !video; quadro.classList.toggle('filme', video); recado.textContent = '';
+      verCifra.setAttribute('aria-pressed', !video); verVideo.setAttribute('aria-pressed', video);
+      if (colado) c.desmontar(); else if (c.perto) c.montar();
       texto.replaceChildren(...(v ? montarCifra(v, tons[k] || 0) : []));
       c.no?.classList.toggle('cheia', !!v); contar();
     }
-    function abrirForm() { campo.value = letras[k] || ''; form.hidden = false; editar.hidden = porTexto.hidden = cheia.hidden = texto.hidden = quadro.hidden = true; campo.focus(); }
+    function abrirForm() { campo.value = letras[k] || ''; form.hidden = false; editar.hidden = porTexto.hidden = cheia.hidden = texto.hidden = quadro.hidden = credito.hidden = true; campo.focus(); }
     function salvar(v) {
       v = v.replace(/\r/g, '').replace(/^\s*\n|\s+$/g, '');
       if (v) letras[k] = v; else delete letras[k];
@@ -184,7 +197,7 @@
           ...(m.ordem ? [ordem] : []),
           ...(m.aviso ? [el('p', { className: 'aviso', textContent: m.aviso })] : []),
           ...(m.dica ? [el('p', { textContent: m.dica })] : [])),
-        el('section', { className: 'letra' }, el('div', { className: 'letraTopo' }, el('h3', { textContent: 'Letra com cifra' }), el('div', { className: 'fila' }, cheia, porTexto, editar)), recado, quadro, texto, form,
+        el('section', { className: 'letra', ariaLabel: 'Cifra e vídeo' }, el('div', { className: 'letraTopo' }, el('div', { className: 'fila', role: 'group', ariaLabel: 'O que mostrar' }, verCifra, verVideo), el('div', { className: 'fila' }, cheia, porTexto, editar)), recado, quadro, credito, texto, form,
           el('a', { className: 'proxima', href: '#m' + ((i + 1) % MUSICAS.length + 1), textContent: i + 1 < MUSICAS.length ? 'Próxima: ' + MUSICAS[i + 1].t : 'Voltar para a primeira' }))));
     pintarAcordes(); mudarBpm(c.bpm); pintarLetra();
     return c;
