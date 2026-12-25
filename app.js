@@ -137,27 +137,31 @@
       bpms[k] = v; guarda.por('bpms', bpms); mudarBpm(v);
     }
 
-    const urlCifra = m.cifra || 'https://www.cifraclub.com.br/?q=' + busca, urlLetra = 'https://www.letras.mus.br/?q=' + busca;
-    const texto = el('div', { className: 'cifra' }), editar = botao('Editar', abrirForm), recado = el('p', { className: 'recado' });
+    const urlCifra = 'https://www.cifraclub.com.br/' + m.c + '/', urlLetra = 'https://www.letras.mus.br/?q=' + busca;
+    const texto = el('div', { className: 'cifra' }), recado = el('p', { className: 'recado' });
     recado.setAttribute('role', 'status');
-    const vazio = el('div', { className: 'vazio' },
-      el('p', { textContent: 'Abra a cifra, copie a música inteira e volte para colar. Ela aparece aqui com os acordes em cima da letra.' }),
-      el('div', { className: 'fila' }, link('1. Abrir cifra', urlCifra), el('button', { type: 'button', className: 'forte', textContent: '2. Colar cifra', onclick: colar })));
+    const editar = botao('Editar', abrirForm), porTexto = botao('Colar texto', abrirForm);
+    const cheia = botao('Tela cheia', () => telaCheia(document.body.classList.contains('palco') ? null : c));
+    // A cifra é a própria página do Cifra Club, aberta ao vivo. Nada dela é copiado para este site.
+    const quadro = c.quadro = el('div', { className: 'quadro' });
+    c.cheia = cheia;
+    c.montar = () => {
+      if (quadro.hidden || quadro.querySelector('iframe')) return;
+      if (!navigator.onLine) { quadro.replaceChildren(el('p', { textContent: 'Sem internet. A cifra volta sozinha quando houver sinal.' })); return; }
+      quadro.replaceChildren(el('p', { textContent: 'Abrindo a cifra. Se demorar, toque em Cifra Club, logo acima.' }), el('iframe', { src: urlCifra, title: 'Cifra de ' + m.t + ' no Cifra Club', allow: 'autoplay; fullscreen; encrypted-media' }));
+    };
+    c.desmontar = () => quadro.replaceChildren();
     const campo = el('textarea', { rows: 16, spellcheck: false, id: 'campo' + i });
     const form = el('form', { hidden: true, onsubmit: e => { e.preventDefault(); salvar(campo.value); } }, el('label', { htmlFor: campo.id, textContent: 'Letra com cifra' }), campo,
       el('div', { className: 'fila' }, el('button', { type: 'submit', className: 'forte', textContent: 'Salvar' }), botao('Cancelar', pintarLetra)));
     function pintarLetra() {
       const v = letras[k] || '';
-      form.hidden = true; editar.hidden = texto.hidden = !v; vazio.hidden = !!v; recado.textContent = '';
+      form.hidden = true; editar.hidden = texto.hidden = !v; porTexto.hidden = cheia.hidden = quadro.hidden = !!v;
+      if (v) c.desmontar(); else if (c.perto) c.montar(); recado.textContent = '';
       texto.replaceChildren(...(v ? montarCifra(v, tons[k] || 0) : []));
       c.no?.classList.toggle('cheia', !!v); contar();
     }
-    function abrirForm() { campo.value = letras[k] || ''; form.hidden = false; editar.hidden = texto.hidden = vazio.hidden = true; campo.focus(); }
-    async function colar() {
-      let v = ''; try { v = await navigator.clipboard.readText(); } catch { /* o navegador negou: cola no campo */ }
-      if (v.trim().split('\n').length < 4) { abrirForm(); recado.textContent = 'Cole a música no campo abaixo.'; return; }
-      salvar(v);
-    }
+    function abrirForm() { campo.value = letras[k] || ''; form.hidden = false; editar.hidden = porTexto.hidden = cheia.hidden = texto.hidden = quadro.hidden = true; campo.focus(); }
     function salvar(v) {
       v = v.replace(/\r/g, '').replace(/^\s*\n|\s+$/g, '');
       if (v) letras[k] = v; else delete letras[k];
@@ -174,20 +178,42 @@
           botao('\u2212', () => mudarTom(-1), { ariaLabel: 'Descer meio tom' }), tom, semitons, botao('+', () => mudarTom(1), { ariaLabel: 'Subir meio tom' })),
         bpm, c.metro, botao('Tap', tap, { ariaLabel: 'Tap: bata no botão para marcar o andamento' }), outroTempo,
         el('span', { textContent: m.af || AFINACAO }),
-        el('span', { className: 'links' }, link('Letra', urlLetra), link('Cifra', urlCifra), link('Spotify', 'https://open.spotify.com/track/' + m.s))),
+        el('span', { className: 'links' }, link('Letra', urlLetra), link('Cifra Club', urlCifra), link('Spotify', 'https://open.spotify.com/track/' + m.s))),
       el('div', { className: 'corpo' },
         el('section', { className: 'resumo' }, el('h3', { textContent: 'Acordes por parte' }), partes,
           ...(m.ordem ? [ordem] : []),
           ...(m.aviso ? [el('p', { className: 'aviso', textContent: m.aviso })] : []),
           ...(m.dica ? [el('p', { textContent: m.dica })] : [])),
-        el('section', { className: 'letra' }, el('div', { className: 'letraTopo' }, el('h3', { textContent: 'Letra com cifra' }), editar), recado, vazio, texto, form)));
+        el('section', { className: 'letra' }, el('div', { className: 'letraTopo' }, el('h3', { textContent: 'Letra com cifra' }), el('div', { className: 'fila' }, cheia, porTexto, editar)), recado, quadro, texto, form,
+          el('a', { className: 'proxima', href: '#m' + ((i + 1) % MUSICAS.length + 1), textContent: i + 1 < MUSICAS.length ? 'Próxima: ' + MUSICAS[i + 1].t : 'Voltar para a primeira' }))));
     pintarAcordes(); mudarBpm(c.bpm); pintarLetra();
     return c;
   }
 
-  const contar = () => { const n = MUSICAS.filter(m => letras[chave(m)]).length; $('quantas').textContent = n + ' de ' + MUSICAS.length + ' músicas com letra neste aparelho.'; };
+  const contar = () => { const n = MUSICAS.filter(m => letras[chave(m)]).length; $('quantas').textContent = n + ' de ' + MUSICAS.length + ' músicas com texto colado neste aparelho.'; };
   const cartoes = MUSICAS.map(cartao);
   $('musicas').append(...cartoes.map(c => c.no));
+
+  /* Só as cifras perto da tela ficam abertas; as mais antigas fecham para poupar o aparelho. */
+  const abertas = [];
+  const perto = new IntersectionObserver(es => es.forEach(e => {
+    const c = cartoes.find(x => x.quadro === e.target); c.perto = e.isIntersecting; clearTimeout(c.espera);
+    if (!c.perto) return;
+    c.espera = setTimeout(() => {
+      c.montar(); const j = abertas.indexOf(c); if (j >= 0) abertas.splice(j, 1); abertas.push(c);
+      while (abertas.length > 2) { const k = abertas.findIndex(x => !x.perto); if (k < 0) break; abertas.splice(k, 1)[0].desmontar(); }
+    }, 350);
+  }), { rootMargin: '0px' });
+  cartoes.forEach(c => perto.observe(c.quadro));
+  addEventListener('online', () => cartoes.forEach(c => c.perto && c.montar()));
+
+  let noPalco = null;
+  function telaCheia(c) {
+    if (noPalco) { noPalco.no.classList.remove('cheio'); noPalco.cheia.textContent = 'Tela cheia'; }
+    noPalco = c; document.body.classList.toggle('palco', !!c);
+    if (c) { c.montar(); c.no.classList.add('cheio'); c.cheia.textContent = 'Fechar'; }
+  }
+  addEventListener('hashchange', () => telaCheia(null));
 
   /* Índice */
   const itens = MUSICAS.map((m, i) => el('a', { href: '#m' + (i + 1) }, el('i', { textContent: i + 1 }), el('span', {}, m.t, el('small', { textContent: m.a + ', ' + m.tom }))));
@@ -212,7 +238,7 @@
   Fundo.set(0, 82);
 
   addEventListener('keydown', e => {
-    if (e.key === 'Escape') abrir(false);
+    if (e.key === 'Escape') { abrir(false); telaCheia(null); }
     if (e.target.closest?.('textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
     e.preventDefault(); location.hash = 'm' + (Math.max(0, Math.min(MUSICAS.length - 1, atual + d)) + 1);
@@ -222,7 +248,7 @@
   $('fundo').onclick = () => { Fundo.pause(!Fundo.paused); pintarFundo(); }; pintarFundo();
 
   $('baixar').onclick = () => {
-    if (!Object.keys(letras).length) { $('msg').textContent = 'Ainda não há letra colada neste aparelho.'; return; }
+    if (!Object.keys(letras).length) { $('msg').textContent = 'Ainda não há texto colado neste aparelho.'; return; }
     const url = URL.createObjectURL(new Blob([JSON.stringify({ alterx: 1, letras })], { type: 'application/json' }));
     el('a', { href: url, download: 'alterx-letras.json' }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -232,8 +258,8 @@
       const d = JSON.parse(await f.text()), ids = new Set(MUSICAS.map(chave));
       const novas = Object.entries(d.letras).filter(([k, v]) => ids.has(k) && typeof v === 'string');
       letras = { ...letras, ...Object.fromEntries(novas) }; guarda.por('letras', letras);
-      cartoes.forEach(c => c.pintarLetra()); $('msg').textContent = novas.length + ' letras carregadas.';
-    } catch { $('msg').textContent = 'Este arquivo não é de letras da AlterX.'; }
+      cartoes.forEach(c => c.pintarLetra()); $('msg').textContent = novas.length + ' textos carregados.';
+    } catch { $('msg').textContent = 'Este arquivo não é da AlterX.'; }
   };
 
   /* A tela não apaga durante o show, quando o aparelho permite. */

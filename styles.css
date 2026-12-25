@@ -6,7 +6,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { scroll-padding-top: calc(var(--topo) + 8px); scroll-behavior: smooth; }
+html { scroll-padding-top: calc(var(--topo) + 8px); }
 body { margin: 0; background: #140d0a; color: var(--tinta); font: 17px/1.45 var(--texto); }
 p, h1, h2, h3, h4, dl, dd, ol, pre { margin: 0; padding: 0; }
 ol { list-style: none; }
@@ -87,11 +87,17 @@ h1 { font: 400 clamp(40px, 6vw, 88px)/1 var(--cartaz); color: var(--sol); text-w
 .letra { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .letraTopo { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .letraTopo button { min-height: 28px; padding: 0 12px; font-size: 13px; }
+.letraTopo .fila { flex-wrap: nowrap; }
 .recado { color: var(--sol); }
 .recado:empty { display: none; }
-.vazio { display: grid; gap: 14px; padding: 24px; border: 1px dashed var(--fraca); border-radius: 8px; font-size: 19px; }
-.vazio a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--linha); border-radius: 999px; background: #1b120d; color: var(--tinta); font: 700 16px/1 var(--texto); text-decoration: none; transition: background-color .15s, border-color .15s; }
-.vazio a:hover { background: #3a251b; border-color: var(--sol); }
+.quadro { position: relative; height: calc(100dvh - var(--topo) - 120px); min-height: 420px; border-radius: 8px; overflow: hidden; background: #1c1c1c; }
+.quadro p { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--fraca); }
+.quadro iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.proxima { align-self: end; display: inline-flex; align-items: center; min-height: 44px; color: var(--sol); font-weight: 700; text-underline-offset: 3px; }
+.palco { overflow: hidden; }
+.cheio .letra { position: fixed; inset: 0; z-index: 4; padding: 8px; gap: 8px; background: #140d0a; }
+.cheio .quadro { flex: 1; height: auto; min-height: 0; }
+.cheio .proxima { display: none; }
 .cifra { font: 19px/1.35 ui-monospace, 'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace; }
 .cifra b { color: var(--sol); }
 .par { display: flex; flex-wrap: wrap; margin-bottom: 6px; }
@@ -113,18 +119,22 @@ textarea { width: 100%; padding: 12px; border: 1px solid var(--fraca); border-ra
   .aberto { overflow: hidden; }
   .aberto #indice { display: block; }
 }
+@media (max-width: 900px) {
+  .corpo { grid-template-columns: minmax(0, 1fr); }
+  .resumo { order: 2; }
+}
 @media (max-width: 720px) {
   .topo { padding: 0 12px; }
   .pagina { padding: 8px; }
   #musicas { gap: 12px; margin-top: 12px; }
   .abertura, .musica { padding: 22px 16px; }
-  .corpo { grid-template-columns: minmax(0, 1fr); }
-  .resumo { order: 2; }
   .cifra { font-size: 16px; }
-  .vazio { padding: 16px; font-size: 17px; }
+  .quadro { height: calc(100dvh - var(--topo) - 90px); margin: 0 -16px; border-radius: 0; }
+  .cheio .quadro { margin: 0 -8px; }
+  .letraTopo button { min-height: 36px; }
   button, .botao { padding: 0 14px; font-size: 15px; }
   .mini button, .mini .transpor button, .mini .links a { min-height: 34px; }
   .mini .transpor button { width: 34px; padding: 0; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
-@media print { #bg, .topo, #indice, .mini button, .arquivo, .mini .links, .letraTopo button, .vazio { display: none !important; } body, .musica, .abertura { background: #fff; color: #000; } .musica { break-inside: avoid; } .pagina { display: block; } .musica *, h1 { color: #000 !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media print { #bg, .topo, #indice, .mini button, .arquivo, .mini .links, .letraTopo button, .quadro, .proxima { display: none !important; } body, .musica, .abertura { background: #fff; color: #000; } .musica { break-inside: avoid; } .pagina { display: block; } .musica *, h1 { color: #000 !important; } }
