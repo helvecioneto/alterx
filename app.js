@@ -19,6 +19,9 @@
     });
   }
 
+  // Acordes citados nas observações. O "A" fica de fora porque ali é sempre artigo.
+  const noTexto = (t, n) => t.replace(/(?<![\wÀ-ú])(?!A(?![\w#]))[A-G][#b]?(?:m|sus)?\d*(?:\/[A-G][#b]?)?(?![\wÀ-ú#])/g, x => transpor(x, n));
+
   function el(tag, props, ...filhos) { const e = Object.assign(document.createElement(tag), props); e.append(...filhos); return e; }
 
   const botao = (texto, onclick, props = {}) => el('button', { type: 'button', textContent: texto, onclick, ...props });
@@ -49,37 +52,78 @@
     c.metro.setAttribute('aria-pressed', 'true');
   }
 
-  // Cifra colada precisa de letra monoespaçada para os acordes caírem no lugar certo.
-  const ACORDE = '[A-G][#b]?(?:m|maj|sus|dim|add|\\d|°)*(?:\\/[A-G][#b]?)?';
-  const LINHA_DE_ACORDES = new RegExp('^\\s*' + ACORDE + '(?:\\s+' + ACORDE + ')+\\s*$', 'm');
+  /* Cifra colada: linha de acordes em cima da linha de letra. Cada palavra leva o seu acorde,
+     então a linha quebra no celular sem desalinhar. */
+  const ACORDE = /^\(?[A-G][#b]?(?:m|M|maj|min|sus|dim|aug|add|\d|[#b+°ºø()-])*(?:\/(?:[A-G][#b]?|\d+))?\)?$/;
+  const ENFEITE = /^(?:[|%.\-–]+|\(?\d*x\d*\)?|\[[^\]]*\]|[A-Za-zÀ-ú]+:)$/;
+  function linhaDeAcordes(l) {
+    const ps = l.trim().split(/\s+/).filter(Boolean);
+    return ps.some(p => ACORDE.test(p)) && ps.every(p => ACORDE.test(p) || ENFEITE.test(p));
+  }
+  const acordesDa = (l, n) => [...l.matchAll(/\S+/g)].map(x => ({ pos: x.index, txt: ACORDE.test(x[0]) ? transpor(x[0].replace(/^\(/, ''), n) : x[0], ac: ACORDE.test(x[0]), abre: ACORDE.test(x[0]) && x[0][0] === '(' }))
+    .map(x => ({ ...x, txt: (x.abre ? '(' : '') + x.txt }));
+
+  function montarCifra(texto, n) {
+    const ls = texto.replace(/\t/g, '    ').split('\n'), saida = [];
+    for (let i = 0; i < ls.length; i++) {
+      const l = ls[i];
+      if (!l.trim()) { saida.push(el('div', { className: 'vao' })); continue; }
+      if (/^[A-Ga-g]?[#b]?\s*\|[-\dhpbxr/\\~|() ]{6,}/.test(l.trim())) { saida.push(el('div', { className: 'tab', textContent: l })); continue; }
+      if (!linhaDeAcordes(l)) { saida.push(el('div', { className: /^\s*\[.*\]\s*$/.test(l) ? 'rotulo' : 'verso', textContent: l.trim() })); continue; }
+      const acs = acordesDa(l, n), prox = ls[i + 1];
+      if (prox === undefined || !prox.trim() || linhaDeAcordes(prox) || /^\s*\[.*\]\s*$/.test(prox) || /^\s*[A-Ga-g]?\s*\|-/.test(prox)) {
+        saida.push(el('div', { className: 'so' }, ...acs.flatMap(x => [el(x.ac ? 'b' : 'span', { textContent: x.txt }), ' ']))); continue;
+      }
+      i++;
+      const letra = prox.padEnd(l.length + 1), cortes = new Set([0]);
+      for (const x of letra.matchAll(/\S+/g)) cortes.add(x.index);
+      acs.forEach(x => { if (letra[x.pos] === ' ') { cortes.add(x.pos); if (letra[x.pos + 1] !== ' ') cortes.delete(x.pos + 1); } });
+      const cs = [...cortes].sort((p, q) => p - q), linha = el('div', { className: 'par' });
+      cs.forEach((ini, k) => {
+        const fim = cs[k + 1] ?? letra.length, dentro = acs.filter(x => x.pos >= ini && x.pos < fim);
+        const pedaco = k === cs.length - 1 ? letra.slice(ini).trimEnd() : letra.slice(ini, fim);
+        if (!dentro.length && !pedaco) return;
+        const cima = el('span', { className: 'cima' }); let col = 0;
+        dentro.forEach(x => { const vao = Math.max(x.pos - ini - col, col ? 1 : 0); cima.append(' '.repeat(vao), el(x.ac ? 'b' : 'span', { textContent: x.txt })); col += vao + x.txt.length; });
+        // O acorde pode passar por cima da palavra vizinha, desde que não encoste no próximo acorde.
+        const seguinte = acs.find(x => x.pos >= fim);
+        if (!seguinte || seguinte.pos - ini > col) cima.classList.add('livre'); else cima.append(' ');
+        linha.append(el('span', { className: 'pal' }, cima, el('span', { textContent: pedaco || ' ' })));
+      });
+      saida.push(linha);
+    }
+    return saida;
+  }
 
   function cartao(m, i) {
     const k = chave(m), busca = encodeURIComponent(m.t + ' ' + m.a), c = { m, i, toques: [] };
     c.bpm = bpms[k] || m.bpm[0] || 0;
 
-    const tom = el('dd'), bpm = el('dd'), semitons = el('span', { ariaLive: 'polite' }), partes = el('ol', { className: 'partes' });
+    const tom = el('b', { ariaLive: 'polite' }), bpm = el('b'), semitons = el('small'), partes = el('ol', { className: 'partes' });
     c.luz = el('i', { className: 'luz', ariaHidden: 'true' });
     c.metro = el('button', { type: 'button', onclick: () => metronomo(c) }, c.luz, 'Metrônomo');
     c.metro.setAttribute('aria-pressed', 'false');
     const outroTempo = botao('', () => { mudarBpm(m.bpm.find(b => b !== c.bpm)); });
 
+    const ordem = el('p', { className: 'ordem' });
     function pintarAcordes() {
       const n = tons[k] || 0;
+      if (m.ordem) ordem.textContent = 'Ordem: ' + noTexto(m.ordem, n) + '.';
       tom.textContent = transpor(m.tom, n);
-      semitons.textContent = n ? (n > 0 ? '+' : '\u2212') + Math.abs(n) + (Math.abs(n) > 1 ? ' semitons' : ' semitom') : 'Tom original';
+      semitons.textContent = n ? (n > 0 ? '+' : '\u2212') + Math.abs(n) : '';
       partes.replaceChildren(...m.partes.map(([nome, seq, obs]) => {
         const linha = el('p', { className: 'seq' });
         seq.split(/\s+/).forEach(a => linha.append(a === ';' ? el('span', { className: 'corte' }) : el('span', { textContent: transpor(a, n) }), ' '));
-        return el('li', {}, el('h4', { textContent: nome }), linha, ...(obs ? [el('p', { className: 'obs', textContent: obs })] : []));
+        return el('li', {}, el('h4', { textContent: nome }), linha, ...(obs ? [el('p', { className: 'obs', textContent: noTexto(obs, n) })] : []));
       }));
     }
     function mudarTom(d) {
       let n = (tons[k] || 0) + d;
       if (n > 6) n = -5; if (n < -6) n = 5;
-      tons[k] = n; guarda.por('tons', tons); pintarAcordes();
+      tons[k] = n; guarda.por('tons', tons); pintarAcordes(); if (form.hidden) pintarLetra();
     }
     function mudarBpm(v) {
-      c.bpm = v; bpm.textContent = v || 'Use o Tap'; c.metro.disabled = !v;
+      c.bpm = v; bpm.textContent = v ? v + ' BPM' : 'BPM no Tap'; c.metro.disabled = !v;
       const outro = m.bpm.length > 1 && m.bpm.find(b => b !== v);
       outroTempo.hidden = !outro; outroTempo.textContent = 'Ir para ' + outro;
     }
@@ -93,50 +137,55 @@
       bpms[k] = v; guarda.por('bpms', bpms); mudarBpm(v);
     }
 
-    const texto = el('pre', { tabIndex: 0 }), editar = botao('', abrirForm);
-    texto.setAttribute('aria-label', 'Letra de ' + m.t);
-    const vazio = el('p', { className: 'vazio', textContent: 'Abra a letra no link, copie e cole aqui. Ela fica só neste aparelho.' });
-    const campo = el('textarea', { rows: 12, spellcheck: false, id: 'campo' + i });
-    const form = el('form', { hidden: true, onsubmit: salvar }, el('label', { htmlFor: campo.id, textContent: 'Letra ou cifra completa' }), campo,
-      el('div', { className: 'fila' }, el('button', { type: 'submit', className: 'forte', textContent: 'Salvar letra' }), botao('Cancelar', pintarLetra)));
+    const urlCifra = m.cifra || 'https://www.cifraclub.com.br/?q=' + busca, urlLetra = 'https://www.letras.mus.br/?q=' + busca;
+    const texto = el('div', { className: 'cifra' }), editar = botao('Editar', abrirForm), recado = el('p', { className: 'recado' });
+    recado.setAttribute('role', 'status');
+    const vazio = el('div', { className: 'vazio' },
+      el('p', { textContent: 'Abra a cifra, copie a música inteira e volte para colar. Ela aparece aqui com os acordes em cima da letra.' }),
+      el('div', { className: 'fila' }, link('1. Abrir cifra', urlCifra), el('button', { type: 'button', className: 'forte', textContent: '2. Colar cifra', onclick: colar })));
+    const campo = el('textarea', { rows: 16, spellcheck: false, id: 'campo' + i });
+    const form = el('form', { hidden: true, onsubmit: e => { e.preventDefault(); salvar(campo.value); } }, el('label', { htmlFor: campo.id, textContent: 'Letra com cifra' }), campo,
+      el('div', { className: 'fila' }, el('button', { type: 'submit', className: 'forte', textContent: 'Salvar' }), botao('Cancelar', pintarLetra)));
     function pintarLetra() {
       const v = letras[k] || '';
-      form.hidden = true; editar.hidden = false; texto.hidden = !v; vazio.hidden = !!v;
-      texto.textContent = v; texto.className = LINHA_DE_ACORDES.test(v) ? 'cifra' : '';
-      editar.textContent = v ? 'Editar letra' : 'Colar letra';
+      form.hidden = true; editar.hidden = texto.hidden = !v; vazio.hidden = !!v; recado.textContent = '';
+      texto.replaceChildren(...(v ? montarCifra(v, tons[k] || 0) : []));
+      c.no?.classList.toggle('cheia', !!v); contar();
     }
     function abrirForm() { campo.value = letras[k] || ''; form.hidden = false; editar.hidden = texto.hidden = vazio.hidden = true; campo.focus(); }
-    function salvar(e) {
-      e.preventDefault();
-      const v = campo.value.replace(/\s+$/, '');
+    async function colar() {
+      let v = ''; try { v = await navigator.clipboard.readText(); } catch { /* o navegador negou: cola no campo */ }
+      if (v.trim().split('\n').length < 4) { abrirForm(); recado.textContent = 'Cole a música no campo abaixo.'; return; }
+      salvar(v);
+    }
+    function salvar(v) {
+      v = v.replace(/\r/g, '').replace(/^\s*\n|\s+$/g, '');
       if (v) letras[k] = v; else delete letras[k];
       const ok = guarda.por('letras', letras);
-      pintarLetra(); editar.focus();
-      if (!ok) alert('O navegador não deixou guardar. A letra some quando você fechar a página.');
+      pintarLetra(); (v ? editar : c.no).focus({ preventScroll: true });
+      if (!ok) recado.textContent = 'O navegador não deixou guardar. A letra some quando você fechar a página.';
     }
     c.pintarLetra = pintarLetra;
 
-    const dado = (nome, valor, cls = '') => el('div', { className: cls }, el('dt', { textContent: nome }), valor);
     c.no = el('article', { className: 'musica', id: 'm' + (i + 1), tabIndex: -1 },
-      el('header', {},
-        el('div', {}, el('p', { className: 'artista', textContent: m.a }), el('h2', {}, el('span', { textContent: i + 1 }), ' ' + m.t)),
-        el('dl', {}, dado('Tom', tom), dado('BPM', bpm), dado('Afinação', el('dd', { textContent: m.af || AFINACAO }), 'larga'))),
-      el('div', { className: 'fila ferramentas' },
-        el('div', { className: 'transpor', role: 'group', ariaLabel: 'Mudar o tom' },
-          botao('\u2212', () => mudarTom(-1), { ariaLabel: 'Descer meio tom' }), semitons, botao('+', () => mudarTom(1), { ariaLabel: 'Subir meio tom' })),
-        c.metro, botao('Tap', tap, { ariaLabel: 'Tap: bata no botão para marcar o andamento' }), outroTempo),
+      el('header', {}, el('h2', {}, el('span', { textContent: i + 1 }), ' ' + m.t), el('p', { className: 'artista', textContent: m.a })),
+      el('div', { className: 'mini' },
+        el('div', { className: 'transpor', role: 'group', ariaLabel: 'Tom' }, 'Tom ',
+          botao('\u2212', () => mudarTom(-1), { ariaLabel: 'Descer meio tom' }), tom, semitons, botao('+', () => mudarTom(1), { ariaLabel: 'Subir meio tom' })),
+        bpm, c.metro, botao('Tap', tap, { ariaLabel: 'Tap: bata no botão para marcar o andamento' }), outroTempo,
+        el('span', { textContent: m.af || AFINACAO }),
+        el('span', { className: 'links' }, link('Letra', urlLetra), link('Cifra', urlCifra), link('Spotify', 'https://open.spotify.com/track/' + m.s))),
       el('div', { className: 'corpo' },
-        el('section', {}, el('h3', { textContent: 'Acordes' }), partes,
-          ...(m.ordem ? [el('p', { className: 'ordem', textContent: 'Ordem: ' + m.ordem + '.' })] : []),
+        el('section', { className: 'resumo' }, el('h3', { textContent: 'Acordes por parte' }), partes,
+          ...(m.ordem ? [ordem] : []),
           ...(m.aviso ? [el('p', { className: 'aviso', textContent: m.aviso })] : []),
           ...(m.dica ? [el('p', { textContent: m.dica })] : [])),
-        el('section', { className: 'letra' }, el('div', { className: 'letraTopo' }, el('h3', { textContent: 'Letra' }), editar), vazio, texto, form,
-          el('div', { className: 'fila links' }, link('Abrir letra', 'https://www.letras.mus.br/?q=' + busca),
-            link('Abrir cifra completa', m.cifra || 'https://www.cifraclub.com.br/?q=' + busca), link('Ouvir no Spotify', 'https://open.spotify.com/track/' + m.s)))));
+        el('section', { className: 'letra' }, el('div', { className: 'letraTopo' }, el('h3', { textContent: 'Letra com cifra' }), editar), recado, vazio, texto, form)));
     pintarAcordes(); mudarBpm(c.bpm); pintarLetra();
     return c;
   }
 
+  const contar = () => { const n = MUSICAS.filter(m => letras[chave(m)]).length; $('quantas').textContent = n + ' de ' + MUSICAS.length + ' músicas com letra neste aparelho.'; };
   const cartoes = MUSICAS.map(cartao);
   $('musicas').append(...cartoes.map(c => c.no));
 
@@ -164,7 +213,7 @@
 
   addEventListener('keydown', e => {
     if (e.key === 'Escape') abrir(false);
-    if (e.target.closest?.('textarea, pre') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest?.('textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
     e.preventDefault(); location.hash = 'm' + (Math.max(0, Math.min(MUSICAS.length - 1, atual + d)) + 1);
   });
